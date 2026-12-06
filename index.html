@@ -10,41 +10,34 @@
 :root{--ink:#14213d;--paper:#f4f6fa;--card:#fff;--line:#d5dbe6;--accent:#0b5fff;--ok:#117a45;--bad:#b3261e;--warn:#fff4cc}
 *{box-sizing:border-box}
 body{margin:0;font-family:'Be Vietnam Pro',system-ui,sans-serif;background:var(--paper);color:var(--ink);line-height:1.5}
-header{background:var(--ink);color:#fff;padding:18px 16px 0;text-align:center}
-header h1{margin:0 0 14px;font-size:clamp(20px,4vw,28px);font-weight:700}
-nav{display:flex;justify-content:center;gap:4px}
-nav a{color:#c9d3ea;text-decoration:none;padding:10px 22px;border-radius:8px 8px 0 0;font-weight:500}
-nav a.on{background:var(--paper);color:var(--ink)}
-main{max-width:980px;margin:0 auto;padding:20px 16px 60px}
+header{background:var(--ink);color:#fff;padding:18px 16px;text-align:center}
+header h1{margin:0;font-size:clamp(20px,4vw,28px);font-weight:700}
+main{max-width:760px;margin:0 auto;padding:20px 16px 60px}
 .card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:18px;margin-bottom:16px}
 h2{font-size:18px;margin:0 0 12px}
 label{display:block;font-weight:500;font-size:14px;margin:12px 0 4px}
-input,select{width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:8px;font:inherit;background:#fff;color:var(--ink)}
-input:focus,select:focus,button:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+input{width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:8px;font:inherit;background:#fff;color:var(--ink)}
+input:focus,button:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 .grid{display:grid;grid-template-columns:1fr 1fr;gap:0 14px}
 @media(max-width:600px){.grid{grid-template-columns:1fr}}
 button{font:inherit;font-weight:500;padding:10px 16px;border-radius:8px;border:1px solid var(--ink);background:var(--ink);color:#fff;cursor:pointer}
-button.alt{background:#fff;color:var(--ink)}
 button.sm{padding:5px 10px;font-size:13px}
 button:disabled{opacity:.5;cursor:not-allowed}
 .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
-.cam{position:relative;background:#000;border-radius:10px;overflow:hidden;max-width:360px;margin-top:6px}
-.cam video,.cam canvas{display:block;width:100%}
 .msg{padding:12px 14px;border-radius:8px;margin-top:14px;font-weight:500}
 .msg.ok{background:#e0f5e9;color:var(--ok)}.msg.bad{background:#fde7e5;color:var(--bad)}.msg.info{background:var(--warn)}
-table{width:100%;border-collapse:collapse;font-size:14px}
-th,td{text-align:left;padding:8px;border-bottom:1px solid var(--line);vertical-align:middle}
-.scroll{overflow-x:auto}
-td img{width:48px;height:48px;object-fit:cover;border-radius:6px;display:block}
 .tag{display:inline-block;padding:2px 8px;border-radius:99px;font-size:12px;background:#e4e8f0}
 .tag.ok{background:#e0f5e9;color:var(--ok)}
-.stats{display:flex;gap:10px;flex-wrap:wrap}
-.stat{border:1px solid var(--line);border-radius:8px;padding:8px 14px}
-.stat b{font-size:22px;display:block}
-.act{display:flex;justify-content:space-between;gap:8px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
-.act:last-child{border:0}
+.item{padding:12px 0;border-bottom:1px solid var(--line)}
+.item:last-child{border:0}
+.item .top{display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap}
+.qr{margin:12px 0 6px;padding:10px;background:#fff;border:1px solid var(--line);border-radius:10px;display:inline-block}
 .muted{color:#5b6781;font-size:13px}
+button.alt{background:#fff;color:var(--ink)}
+.cam{position:relative;background:#000;border-radius:10px;overflow:hidden;max-width:360px;margin-top:6px}
+.cam video,.cam canvas{display:block;width:100%}
 </style>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 </head>
 <body>
 <header>
@@ -54,7 +47,7 @@ td img{width:48px;height:48px;object-fit:cover;border-radius:6px;display:block}
 
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-import { getFirestore, collection, doc, setDoc, getDoc, addDoc, updateDoc, onSnapshot, query, where, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { getFirestore, collection, doc, setDoc, getDoc, onSnapshot, query, where, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
 const firebaseConfig = {
   apiKey: "AIzaSyBvsAA7DErr_lcgytpfSPqai6ohE8E1z70",
@@ -71,133 +64,194 @@ const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
 const fmt = ts => ts?.toDate ? ts.toDate().toLocaleString("vi-VN") : "…";
 const app$ = $("#app");
-let stream = null, unsubs = [];
-
-function cleanup() {
-  if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; }
-  unsubs.forEach(u => u()); unsubs = [];
-}
+let unsubs = [];
+const KEY = "sv_info";
+const loadInfo = () => { try { return JSON.parse(localStorage.getItem(KEY)); } catch { return null; } };
+const saveInfo = v => { try { localStorage.setItem(KEY, JSON.stringify(v)); } catch {} };
+const newToken = () => (crypto.randomUUID ? crypto.randomUUID().replace(/-/g, "")
+  : Array.from({ length: 32 }, () => Math.floor(Math.random() * 16).toString(16)).join(""));
+const cleanId = s => String(s).replace(/[^\w-]/g, "");
 function setMsg(el, type, text) { el.className = "msg " + type; el.textContent = text; }
 
-// Tiêu đề do quản trị đặt
-unsubs_title();
-function unsubs_title() {
-  onSnapshot(doc(db, "config", "site"), s => {
-    const t = s.exists() && s.data().title ? s.data().title : "Điểm danh Hội sinh viên";
-    $("#siteTitle").textContent = t; document.title = t;
-  });
-}
+onSnapshot(doc(db, "config", "site"), s => {
+  const t = s.exists() && s.data().title ? s.data().title : "Điểm danh Hội sinh viên";
+  $("#siteTitle").textContent = t; document.title = t;
+});
 
-/* ================= GIAO DIỆN ĐIỂM DANH ================= */
+/* ============ GIAO DIỆN SINH VIÊN: đăng kí + mã QR ============ */
 function memberView() {
+  const saved = loadInfo() || {};
   app$.innerHTML = `
   <div class="card">
-    <h2>Thông tin điểm danh</h2>
-    <label for="act">Hoạt động</label>
-    <select id="act"><option value="">Đang tải hoạt động…</option></select>
+    <h2>Thông tin sinh viên</h2>
     <div class="grid">
-      <div><label for="name">Họ và tên</label><input id="name" autocomplete="name"></div>
-      <div><label for="mssv">MSSV</label><input id="mssv" inputmode="numeric"></div>
-      <div><label for="lop">Lớp (Chi hội)</label><input id="lop"></div>
-      <div><label for="khoa">Khoa</label><input id="khoa"></div>
+      <div><label for="name">Họ và tên</label><input id="name" autocomplete="name" value="${esc(saved.name)}"></div>
+      <div><label for="mssv">MSSV</label><input id="mssv" inputmode="numeric" value="${esc(saved.mssv)}"></div>
+      <div><label for="lop">Lớp (Chi hội)</label><input id="lop" value="${esc(saved.lop)}"></div>
+      <div><label for="khoa">Khoa</label><input id="khoa" value="${esc(saved.khoa)}"></div>
     </div>
-    <label>Vị trí</label>
-    <div class="row"><button class="alt" id="loc" type="button">Cập nhật vị trí</button><span id="locSt" class="muted">Chưa có vị trí</span></div>
-    <label>Ảnh chụp khuôn mặt</label>
-    <div class="cam"><video id="vid" autoplay playsinline muted></video><canvas id="cv" hidden></canvas></div>
-    <div class="row" style="margin-top:10px">
-      <button class="alt" id="snap" type="button">Chụp ảnh</button>
-      <button class="alt" id="retake" type="button" hidden>Chụp lại</button>
-    </div>
-    <div class="row" style="margin-top:18px"><button id="send" type="button">Gửi điểm danh</button></div>
+    <div class="row" style="margin-top:16px"><button id="login" type="button">Đăng nhập</button></div>
     <div id="out" role="status"></div>
-  </div>`;
+  </div>
+  <div id="home"></div>`;
 
-  const sel = $("#act");
-  unsubs.push(onSnapshot(query(collection(db, "activities"), where("open", "==", true)), s => {
-    const cur = sel.value;
-    const items = s.docs.map(d => ({ id: d.id, ...d.data() }));
-    sel.innerHTML = items.length
-      ? `<option value="">Chọn hoạt động</option>` + items.map(a => `<option value="${esc(a.id)}">${esc(a.title)}</option>`).join("")
-      : `<option value="">Hiện chưa có hoạt động nào mở điểm danh</option>`;
-    sel.value = cur;
-  }, e => setMsg($("#out"), "bad", "Không tải được hoạt động: " + e.message)));
+  let subs = [];
+  unsubs.push(() => { subs.forEach(u => u()); subs = []; });
 
-  const vid = $("#vid"), cv = $("#cv"), out = $("#out");
-  let photo = null, pos = null;
-  const getPos = () => new Promise((res, rej) => navigator.geolocation
-    ? navigator.geolocation.getCurrentPosition(res, rej, { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 })
-    : rej({ code: 0 }));
-  async function updatePos() {
-    $("#locSt").textContent = "Đang lấy vị trí…";
-    try {
-      pos = await getPos();
-      $("#locSt").textContent = `Đã cập nhật vị trí (±${Math.round(pos.coords.accuracy)} m) lúc ${new Date().toLocaleTimeString("vi-VN")}`;
-      return true;
-    } catch {
-      pos = null;
-      $("#locSt").textContent = "Chưa lấy được vị trí. Hãy bật định vị và cho phép trình duyệt truy cập vị trí.";
-      return false;
-    }
-  }
-  $("#loc").onclick = updatePos;
-  updatePos();
+  function start(me) {
+    subs.forEach(u => u()); subs = [];
+    const home = $("#home");
+    const key = cleanId(me.mssv);
+    let acts = [], regs = {}, chk = {};
+    const ms = t => (t?.toMillis ? t.toMillis() : null);
 
-  navigator.mediaDevices?.getUserMedia({ video: { facingMode: "user" }, audio: false })
-    .then(s => { stream = s; vid.srcObject = s; })
-    .catch(() => setMsg(out, "bad", "Không mở được camera. Hãy cấp quyền camera cho trình duyệt rồi tải lại trang."));
+    const render = () => {
+      const now = Date.now();
+      const inWin = a => { if (a.regOpen === true) return true; const s = ms(a.regStart), e = ms(a.regEnd); return s != null && e != null && now >= s && now <= e; };
+      const avail = acts.filter(a => inWin(a) && !regs[a.id]);
+      const mine = acts.filter(a => regs[a.id]).sort((a, b) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0));
+      const base = location.href.split(/[?#]/)[0];
 
-  $("#snap").onclick = async () => {
-    if (!stream) return setMsg(out, "bad", "Camera chưa sẵn sàng.");
-    const w = 320, h = Math.round(w * vid.videoHeight / vid.videoWidth) || 240;
-    cv.width = w; cv.height = h;
-    cv.getContext("2d").drawImage(vid, 0, 0, w, h);
-    if ("FaceDetector" in window) {
-      try {
-        const faces = await new FaceDetector().detect(cv);
-        if (!faces.length) return setMsg(out, "bad", "Không thấy khuôn mặt trong ảnh. Hãy chụp lại, nhìn thẳng vào camera.");
-      } catch {}
-    }
-    photo = cv.toDataURL("image/jpeg", 0.6);
-    vid.hidden = true; cv.hidden = false; $("#snap").hidden = true; $("#retake").hidden = false;
-    out.className = ""; out.textContent = "";
-  };
-  $("#retake").onclick = () => {
-    photo = null; vid.hidden = false; cv.hidden = true; $("#snap").hidden = false; $("#retake").hidden = true;
-  };
+      home.innerHTML = `
+      <div class="card"><h2>Đăng kí tham gia hoạt động</h2>
+        ${avail.length ? avail.map(a => `<div class="item"><div class="top"><div><b>${esc(a.title)}</b>
+          <div class="muted">${a.regOpen === true ? "Đang mở đăng kí" : "Đăng kí đến " + fmt(a.regEnd)}</div></div>
+          <button class="sm" data-reg="${esc(a.id)}">Đăng kí</button></div></div>`).join("")
+          : `<p class="muted">Hiện chưa có hoạt động nào đang mở đăng kí.</p>`}
+      </div>
+      <div class="card"><h2>Hoạt động đã đăng kí</h2>
+        ${mine.length ? mine.map(a => {
+          const link = `${base}?c=${a.id}&m=${encodeURIComponent(key)}&t=${regs[a.id].token}`;
+          const c = chk[a.id];
+          return `<div class="item"><div class="top"><b>${esc(a.title)}</b>
+            ${c ? `<span class="tag ok">Đã điểm danh</span>` : a.checkinOpen ? `<span class="tag ok">Đang mở điểm danh</span>` : `<span class="tag">Chờ điểm danh</span>`}</div>
+            ${c ? `<div class="muted">Điểm danh lúc ${fmt(c.createdAt)}</div>`
+            : a.checkinOpen ? `<div class="qr" id="qr_${esc(a.id)}"></div>
+              <div class="muted">Đưa mã QR này cho ban tổ chức quét, hoặc mở đường link điểm danh riêng của bạn:</div>
+              <input readonly value="${esc(link)}" onclick="this.select()" aria-label="Đường link điểm danh">
+              <div class="row" style="margin-top:6px"><a href="${esc(link)}">Mở link điểm danh</a></div>`
+            : `<div class="muted">Mã QR sẽ hiện khi quản trị viên mở điểm danh đầu buổi.</div>`}
+          </div>`;
+        }).join("") : `<p class="muted">Bạn chưa đăng kí hoạt động nào.</p>`}
+      </div>`;
 
-  $("#send").onclick = async () => {
-    const data = { name: $("#name").value.trim(), mssv: $("#mssv").value.trim(), lop: $("#lop").value.trim(), khoa: $("#khoa").value.trim() };
-    const actId = sel.value;
-    if (!actId) return setMsg(out, "bad", "Hãy chọn hoạt động.");
-    if (Object.values(data).some(v => !v)) return setMsg(out, "bad", "Hãy nhập đủ họ tên, MSSV, lớp và khoa.");
-    if (!photo) return setMsg(out, "bad", "Hãy chụp ảnh khuôn mặt trước khi gửi.");
-    const btn = $("#send"); btn.disabled = true;
-    setMsg(out, "info", "Đang cập nhật vị trí…");
-    try {
-      if (!(await updatePos())) throw { code: 1 };
-      setMsg(out, "info", "Đang gửi điểm danh…");
-      const id = actId + "_" + data.mssv.replace(/[^\w-]/g, "");
-      await setDoc(doc(db, "checkins", id), {
-        ...data, activityId: actId, activityTitle: sel.selectedOptions[0].text, photo,
-        lat: pos.coords.latitude, lng: pos.coords.longitude, accuracy: Math.round(pos.coords.accuracy),
-        createdAt: serverTimestamp(), confirmed: false
+      mine.forEach(a => {
+        const el = $("#qr_" + a.id);
+        if (!el) return;
+        const link = `${base}?c=${a.id}&m=${encodeURIComponent(key)}&t=${regs[a.id].token}`;
+        if (window.QRCode) new QRCode(el, { text: link, width: 200, height: 200, correctLevel: QRCode.CorrectLevel.M });
+        else el.textContent = "Không tải được thư viện QR, hãy dùng đường link bên dưới.";
       });
-      const saved = await getDoc(doc(db, "checkins", id)).catch(() => null);
-      const when = saved?.exists() ? fmt(saved.data().createdAt) : new Date().toLocaleString("vi-VN");
-      setMsg(out, "ok", `Thông tin điểm danh đã được ghi lại lúc ${when}.`);
-    } catch (e) {
-      const msg = e.code === 1 ? "Chưa gửi được vì chưa cập nhật vị trí. Hãy bật định vị, bấm Cập nhật vị trí rồi gửi lại."
-        : /permission|PERMISSION/.test(e.message) ? "Thông tin điểm danh chưa được ghi lại: MSSV này đã điểm danh hoạt động này hoặc hoạt động đã đóng."
-        : "Thông tin điểm danh chưa được ghi lại: " + e.message;
-      setMsg(out, "bad", msg);
-    }
-    btn.disabled = false;
+
+      home.querySelectorAll("[data-reg]").forEach(b => b.onclick = async () => {
+        const a = acts.find(x => x.id === b.dataset.reg);
+        const out = $("#out");
+        if (!a || !inWin(a)) return setMsg(out, "bad", "Hoạt động này hiện không trong thời gian đăng kí.");
+        b.disabled = true;
+        try {
+          const id = a.id + "_" + key;
+          const ex = await getDoc(doc(db, "registrations", id));
+          if (!ex.exists()) {
+            await setDoc(doc(db, "registrations", id), {
+              name: me.name, mssv: me.mssv, lop: me.lop, khoa: me.khoa,
+              activityId: a.id, activityTitle: a.title, token: newToken(), createdAt: serverTimestamp()
+            });
+          }
+          out.className = ""; out.textContent = "";
+        } catch (e) {
+          setMsg(out, "bad", "Chưa đăng kí được: " + e.message); b.disabled = false;
+        }
+      });
+    };
+
+    const onErr = e => setMsg($("#out"), "bad", "Không tải được dữ liệu: " + e.message);
+    subs.push(onSnapshot(collection(db, "activities"), s => { acts = s.docs.map(d => ({ id: d.id, ...d.data() })); render(); }, onErr));
+    subs.push(onSnapshot(query(collection(db, "registrations"), where("mssv", "==", me.mssv)), s => {
+      regs = {}; s.docs.forEach(d => { regs[d.data().activityId] = d.data(); }); render();
+    }, onErr));
+    subs.push(onSnapshot(query(collection(db, "checkins"), where("mssv", "==", me.mssv)), s => {
+      chk = {}; s.docs.forEach(d => { chk[d.data().activityId] = d.data(); }); render();
+    }, onErr));
+    const t = setInterval(render, 30000);
+    subs.push(() => clearInterval(t));
+  }
+
+  const login = () => {
+    const me = { name: $("#name").value.trim(), mssv: $("#mssv").value.trim(), lop: $("#lop").value.trim(), khoa: $("#khoa").value.trim() };
+    if (Object.values(me).some(v => !v)) return setMsg($("#out"), "bad", "Hãy nhập đủ họ tên, MSSV, lớp và khoa.");
+    $("#out").className = ""; $("#out").textContent = "";
+    saveInfo(me); start(me);
   };
+  $("#login").onclick = login;
+  if (saved.name && saved.mssv && saved.lop && saved.khoa) start(saved);
 }
 
+/* ============ TRANG ĐIỂM DANH RIÊNG (từ link / mã QR) ============ */
+async function checkinView(p) {
+  const actId = p.get("c"), m = p.get("m"), t = p.get("t");
+  app$.innerHTML = `<div class="card"><h2>Điểm danh</h2><div id="info" class="muted">Đang kiểm tra…</div><div id="box"></div><div id="out" role="status"></div></div>`;
+  const out = $("#out");
+  let stream = null, photo = null;
+  const stopCam = () => { if (stream) { stream.getTracks().forEach(x => x.stop()); stream = null; } };
+  try {
+    const id = actId + "_" + cleanId(m);
+    const [rs, as] = await Promise.all([getDoc(doc(db, "registrations", id)), getDoc(doc(db, "activities", actId))]);
+    if (!rs.exists() || rs.data().token !== t) { $("#info").textContent = ""; return setMsg(out, "bad", "Liên kết điểm danh không hợp lệ."); }
+    const r = rs.data();
+    $("#info").innerHTML = `<b>${esc(r.name)}</b> – ${esc(r.mssv)} – ${esc(r.lop)}<br>Hoạt động: ${esc(r.activityTitle)}`;
+    const ex = await getDoc(doc(db, "checkins", id));
+    if (ex.exists()) return setMsg(out, "ok", `Đã điểm danh trước đó lúc ${fmt(ex.data().createdAt)}.`);
+    if (!as.exists() || !as.data().checkinOpen) return setMsg(out, "bad", "Điểm danh chưa mở hoặc đã đóng.");
 
-memberView();
+    $("#box").innerHTML = `<label>Ảnh chụp khuôn mặt</label>
+      <div class="cam"><video id="vid" autoplay playsinline muted></video><canvas id="cv" hidden></canvas></div>
+      <div class="row" style="margin-top:10px"><button class="alt" id="snap" type="button">Chụp ảnh</button><button class="alt" id="retake" type="button" hidden>Chụp lại</button></div>
+      <div class="row" style="margin-top:18px"><button id="send" type="button">Xác nhận điểm danh</button></div>`;
+    const vid = $("#vid"), cv = $("#cv");
+    navigator.mediaDevices?.getUserMedia({ video: { facingMode: "user" }, audio: false })
+      .then(s => { stream = s; vid.srcObject = s; })
+      .catch(() => setMsg(out, "bad", "Không mở được camera. Hãy cấp quyền camera cho trình duyệt rồi tải lại trang."));
+
+    $("#snap").onclick = async () => {
+      if (!stream) return setMsg(out, "bad", "Camera chưa sẵn sàng.");
+      const w = 320, h = Math.round(w * vid.videoHeight / vid.videoWidth) || 240;
+      cv.width = w; cv.height = h;
+      cv.getContext("2d").drawImage(vid, 0, 0, w, h);
+      if ("FaceDetector" in window) {
+        try {
+          const faces = await new FaceDetector().detect(cv);
+          if (!faces.length) return setMsg(out, "bad", "Không thấy khuôn mặt trong ảnh. Hãy chụp lại, nhìn thẳng vào camera.");
+        } catch {}
+      }
+      photo = cv.toDataURL("image/jpeg", 0.6);
+      vid.hidden = true; cv.hidden = false; $("#snap").hidden = true; $("#retake").hidden = false;
+      out.className = ""; out.textContent = "";
+    };
+    $("#retake").onclick = () => {
+      photo = null; vid.hidden = false; cv.hidden = true; $("#snap").hidden = false; $("#retake").hidden = true;
+    };
+    $("#send").onclick = async () => {
+      if (!photo) return setMsg(out, "bad", "Hãy chụp ảnh khuôn mặt trước khi xác nhận.");
+      const btn = $("#send"); btn.disabled = true;
+      setMsg(out, "info", "Đang gửi điểm danh…");
+      try {
+        await setDoc(doc(db, "checkins", id), {
+          name: r.name, mssv: r.mssv, lop: r.lop, khoa: r.khoa, photo,
+          activityId: actId, activityTitle: r.activityTitle, token: t, createdAt: serverTimestamp()
+        });
+        stopCam(); $("#box").innerHTML = "";
+        setMsg(out, "ok", `Điểm danh thành công: ${r.name} – ${r.mssv} – ${r.lop}.`);
+      } catch (e) {
+        setMsg(out, "bad", "Chưa điểm danh được: " + e.message); btn.disabled = false;
+      }
+    };
+  } catch (e) {
+    setMsg(out, "bad", "Chưa điểm danh được: " + e.message);
+  }
+}
+
+const params = new URLSearchParams(location.search);
+if (params.get("c") && params.get("m") && params.get("t")) checkinView(params); else memberView();
 </script>
 </body>
 </html>
