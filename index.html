@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Điểm danh Hội sinh viên</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{--ink:#14213d;--paper:#f4f6fa;--card:#fff;--line:#d5dbe6;--accent:#0b5fff;--ok:#117a45;--bad:#b3261e;--warn:#fff4cc}
+*{box-sizing:border-box}
+body{margin:0;font-family:'Be Vietnam Pro',system-ui,sans-serif;background:var(--paper);color:var(--ink);line-height:1.5}
+header{background:var(--ink);color:#fff;padding:18px 16px 0;text-align:center}
+header h1{margin:0 0 14px;font-size:clamp(20px,4vw,28px);font-weight:700}
+nav{display:flex;justify-content:center;gap:4px}
+nav a{color:#c9d3ea;text-decoration:none;padding:10px 22px;border-radius:8px 8px 0 0;font-weight:500}
+nav a.on{background:var(--paper);color:var(--ink)}
+main{max-width:980px;margin:0 auto;padding:20px 16px 60px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:18px;margin-bottom:16px}
+h2{font-size:18px;margin:0 0 12px}
+label{display:block;font-weight:500;font-size:14px;margin:12px 0 4px}
+input,select{width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:8px;font:inherit;background:#fff;color:var(--ink)}
+input:focus,select:focus,button:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:0 14px}
+@media(max-width:600px){.grid{grid-template-columns:1fr}}
+button{font:inherit;font-weight:500;padding:10px 16px;border-radius:8px;border:1px solid var(--ink);background:var(--ink);color:#fff;cursor:pointer}
+button.alt{background:#fff;color:var(--ink)}
+button.sm{padding:5px 10px;font-size:13px}
+button:disabled{opacity:.5;cursor:not-allowed}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.cam{position:relative;background:#000;border-radius:10px;overflow:hidden;max-width:360px;margin-top:6px}
+.cam video,.cam canvas{display:block;width:100%}
+.msg{padding:12px 14px;border-radius:8px;margin-top:14px;font-weight:500}
+.msg.ok{background:#e0f5e9;color:var(--ok)}.msg.bad{background:#fde7e5;color:var(--bad)}.msg.info{background:var(--warn)}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{text-align:left;padding:8px;border-bottom:1px solid var(--line);vertical-align:middle}
+.scroll{overflow-x:auto}
+td img{width:48px;height:48px;object-fit:cover;border-radius:6px;display:block}
+.tag{display:inline-block;padding:2px 8px;border-radius:99px;font-size:12px;background:#e4e8f0}
+.tag.ok{background:#e0f5e9;color:var(--ok)}
+.stats{display:flex;gap:10px;flex-wrap:wrap}
+.stat{border:1px solid var(--line);border-radius:8px;padding:8px 14px}
+.stat b{font-size:22px;display:block}
+.act{display:flex;justify-content:space-between;gap:8px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
+.act:last-child{border:0}
+.muted{color:#5b6781;font-size:13px}
+</style>
+</head>
+<body>
+<header>
+  <h1 id="siteTitle">Điểm danh Hội sinh viên</h1>
+</header>
+<main id="app"></main>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import { getFirestore, collection, doc, setDoc, getDoc, addDoc, updateDoc, onSnapshot, query, where, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+const firebaseConfig = {
+  apiKey: "AIzaSyBvsAA7DErr_lcgytpfSPqai6ohE8E1z70",
+  authDomain: "ql-lch.firebaseapp.com",
+  projectId: "ql-lch",
+  storageBucket: "ql-lch.firebasestorage.app",
+  messagingSenderId: "478903908368",
+  appId: "1:478903908368:web:78f49acb848600c8303295"
+};
+const app = initializeApp(firebaseConfig);
+const db = getFirestore(app);
+
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
+const fmt = ts => ts?.toDate ? ts.toDate().toLocaleString("vi-VN") : "…";
+const app$ = $("#app");
+let stream = null, unsubs = [];
+
+function cleanup() {
+  if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; }
+  unsubs.forEach(u => u()); unsubs = [];
+}
+function setMsg(el, type, text) { el.className = "msg " + type; el.textContent = text; }
+
+// Tiêu đề do quản trị đặt
+unsubs_title();
+function unsubs_title() {
+  onSnapshot(doc(db, "config", "site"), s => {
+    const t = s.exists() && s.data().title ? s.data().title : "Điểm danh Hội sinh viên";
+    $("#siteTitle").textContent = t; document.title = t;
+  });
+}
+
+/* ================= GIAO DIỆN ĐIỂM DANH ================= */
+function memberView() {
+  app$.innerHTML = `
+  <div class="card">
+    <h2>Thông tin điểm danh</h2>
+    <label for="act">Hoạt động</label>
+    <select id="act"><option value="">Đang tải hoạt động…</option></select>
+    <div class="grid">
+      <div><label for="name">Họ và tên</label><input id="name" autocomplete="name"></div>
+      <div><label for="mssv">MSSV</label><input id="mssv" inputmode="numeric"></div>
+      <div><label for="lop">Lớp (Chi hội)</label><input id="lop"></div>
+      <div><label for="khoa">Khoa</label><input id="khoa"></div>
+    </div>
+    <label>Ảnh chụp khuôn mặt</label>
+    <div class="cam"><video id="vid" autoplay playsinline muted></video><canvas id="cv" hidden></canvas></div>
+    <div class="row" style="margin-top:10px">
+      <button class="alt" id="snap" type="button">Chụp ảnh</button>
+      <button class="alt" id="retake" type="button" hidden>Chụp lại</button>
+    </div>
+    <div class="row" style="margin-top:18px"><button id="send" type="button">Gửi điểm danh</button></div>
+    <div id="out" role="status"></div>
+  </div>`;
+
+  const sel = $("#act");
+  unsubs.push(onSnapshot(query(collection(db, "activities"), where("open", "==", true)), s => {
+    const cur = sel.value;
+    const items = s.docs.map(d => ({ id: d.id, ...d.data() }));
+    sel.innerHTML = items.length
+      ? `<option value="">Chọn hoạt động</option>` + items.map(a => `<option value="${esc(a.id)}">${esc(a.title)}</option>`).join("")
+      : `<option value="">Hiện chưa có hoạt động nào mở điểm danh</option>`;
+    sel.value = cur;
+  }, e => setMsg($("#out"), "bad", "Không tải được hoạt động: " + e.message)));
+
+  const vid = $("#vid"), cv = $("#cv"), out = $("#out");
+  let photo = null;
+
+  navigator.mediaDevices?.getUserMedia({ video: { facingMode: "user" }, audio: false })
+    .then(s => { stream = s; vid.srcObject = s; })
+    .catch(() => setMsg(out, "bad", "Không mở được camera. Hãy cấp quyền camera cho trình duyệt rồi tải lại trang."));
+
+  $("#snap").onclick = async () => {
+    if (!stream) return setMsg(out, "bad", "Camera chưa sẵn sàng.");
+    const w = 320, h = Math.round(w * vid.videoHeight / vid.videoWidth) || 240;
+    cv.width = w; cv.height = h;
+    cv.getContext("2d").drawImage(vid, 0, 0, w, h);
+    if ("FaceDetector" in window) {
+      try {
+        const faces = await new FaceDetector().detect(cv);
+        if (!faces.length) return setMsg(out, "bad", "Không thấy khuôn mặt trong ảnh. Hãy chụp lại, nhìn thẳng vào camera.");
+      } catch {}
+    }
+    photo = cv.toDataURL("image/jpeg", 0.6);
+    vid.hidden = true; cv.hidden = false; $("#snap").hidden = true; $("#retake").hidden = false;
+    out.className = ""; out.textContent = "";
+  };
+  $("#retake").onclick = () => {
+    photo = null; vid.hidden = false; cv.hidden = true; $("#snap").hidden = false; $("#retake").hidden = true;
+  };
+
+  $("#send").onclick = async () => {
+    const data = { name: $("#name").value.trim(), mssv: $("#mssv").value.trim(), lop: $("#lop").value.trim(), khoa: $("#khoa").value.trim() };
+    const actId = sel.value;
+    if (!actId) return setMsg(out, "bad", "Hãy chọn hoạt động.");
+    if (Object.values(data).some(v => !v)) return setMsg(out, "bad", "Hãy nhập đủ họ tên, MSSV, lớp và khoa.");
+    if (!photo) return setMsg(out, "bad", "Hãy chụp ảnh khuôn mặt trước khi gửi.");
+    const btn = $("#send"); btn.disabled = true;
+    setMsg(out, "info", "Đang lấy định vị…");
+    try {
+      const pos = await new Promise((res, rej) => navigator.geolocation
+        ? navigator.geolocation.getCurrentPosition(res, rej, { enableHighAccuracy: true, timeout: 15000 })
+        : rej(new Error("no geo")));
+      setMsg(out, "info", "Đang gửi điểm danh…");
+      const id = actId + "_" + data.mssv.replace(/[^\w-]/g, "");
+      await setDoc(doc(db, "checkins", id), {
+        ...data, activityId: actId, activityTitle: sel.selectedOptions[0].text, photo,
+        lat: pos.coords.latitude, lng: pos.coords.longitude, accuracy: Math.round(pos.coords.accuracy),
+        createdAt: serverTimestamp(), confirmed: false
+      });
+      const saved = await getDoc(doc(db, "checkins", id)).catch(() => null);
+      const when = saved?.exists() ? fmt(saved.data().createdAt) : new Date().toLocaleString("vi-VN");
+      setMsg(out, "ok", `Thông tin điểm danh đã được ghi lại lúc ${when}.`);
+    } catch (e) {
+      const msg = e.code === 1 ? "Chưa lấy được định vị. Hãy cho phép truy cập vị trí rồi gửi lại."
+        : /permission|PERMISSION/.test(e.message) ? "Thông tin điểm danh chưa được ghi lại: MSSV này đã điểm danh hoạt động này hoặc hoạt động đã đóng."
+        : "Thông tin điểm danh chưa được ghi lại: " + e.message;
+      setMsg(out, "bad", msg);
+    }
+    btn.disabled = false;
+  };
+}
+
+
+memberView();
+</script>
+</body>
+</html>
