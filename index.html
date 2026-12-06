@@ -101,6 +101,8 @@ function memberView() {
       <div><label for="lop">Lớp (Chi hội)</label><input id="lop"></div>
       <div><label for="khoa">Khoa</label><input id="khoa"></div>
     </div>
+    <label>Vị trí</label>
+    <div class="row"><button class="alt" id="loc" type="button">Cập nhật vị trí</button><span id="locSt" class="muted">Chưa có vị trí</span></div>
     <label>Ảnh chụp khuôn mặt</label>
     <div class="cam"><video id="vid" autoplay playsinline muted></video><canvas id="cv" hidden></canvas></div>
     <div class="row" style="margin-top:10px">
@@ -122,7 +124,24 @@ function memberView() {
   }, e => setMsg($("#out"), "bad", "Không tải được hoạt động: " + e.message)));
 
   const vid = $("#vid"), cv = $("#cv"), out = $("#out");
-  let photo = null;
+  let photo = null, pos = null;
+  const getPos = () => new Promise((res, rej) => navigator.geolocation
+    ? navigator.geolocation.getCurrentPosition(res, rej, { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 })
+    : rej({ code: 0 }));
+  async function updatePos() {
+    $("#locSt").textContent = "Đang lấy vị trí…";
+    try {
+      pos = await getPos();
+      $("#locSt").textContent = `Đã cập nhật vị trí (±${Math.round(pos.coords.accuracy)} m) lúc ${new Date().toLocaleTimeString("vi-VN")}`;
+      return true;
+    } catch {
+      pos = null;
+      $("#locSt").textContent = "Chưa lấy được vị trí. Hãy bật định vị và cho phép trình duyệt truy cập vị trí.";
+      return false;
+    }
+  }
+  $("#loc").onclick = updatePos;
+  updatePos();
 
   navigator.mediaDevices?.getUserMedia({ video: { facingMode: "user" }, audio: false })
     .then(s => { stream = s; vid.srcObject = s; })
@@ -154,11 +173,9 @@ function memberView() {
     if (Object.values(data).some(v => !v)) return setMsg(out, "bad", "Hãy nhập đủ họ tên, MSSV, lớp và khoa.");
     if (!photo) return setMsg(out, "bad", "Hãy chụp ảnh khuôn mặt trước khi gửi.");
     const btn = $("#send"); btn.disabled = true;
-    setMsg(out, "info", "Đang lấy định vị…");
+    setMsg(out, "info", "Đang cập nhật vị trí…");
     try {
-      const pos = await new Promise((res, rej) => navigator.geolocation
-        ? navigator.geolocation.getCurrentPosition(res, rej, { enableHighAccuracy: true, timeout: 15000 })
-        : rej(new Error("no geo")));
+      if (!(await updatePos())) throw { code: 1 };
       setMsg(out, "info", "Đang gửi điểm danh…");
       const id = actId + "_" + data.mssv.replace(/[^\w-]/g, "");
       await setDoc(doc(db, "checkins", id), {
@@ -170,7 +187,7 @@ function memberView() {
       const when = saved?.exists() ? fmt(saved.data().createdAt) : new Date().toLocaleString("vi-VN");
       setMsg(out, "ok", `Thông tin điểm danh đã được ghi lại lúc ${when}.`);
     } catch (e) {
-      const msg = e.code === 1 ? "Chưa lấy được định vị. Hãy cho phép truy cập vị trí rồi gửi lại."
+      const msg = e.code === 1 ? "Chưa gửi được vì chưa cập nhật vị trí. Hãy bật định vị, bấm Cập nhật vị trí rồi gửi lại."
         : /permission|PERMISSION/.test(e.message) ? "Thông tin điểm danh chưa được ghi lại: MSSV này đã điểm danh hoạt động này hoặc hoạt động đã đóng."
         : "Thông tin điểm danh chưa được ghi lại: " + e.message;
       setMsg(out, "bad", msg);
