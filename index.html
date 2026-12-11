@@ -10,8 +10,11 @@
 :root{--ink:#14213d;--paper:#f4f6fa;--card:#fff;--line:#d5dbe6;--accent:#0b5fff;--ok:#117a45;--bad:#b3261e;--warn:#fff4cc}
 *{box-sizing:border-box}
 body{margin:0;font-family:'Be Vietnam Pro',system-ui,sans-serif;background:var(--paper);color:var(--ink);line-height:1.5}
-header{background:var(--ink);color:#fff;padding:18px 16px;text-align:center}
-header h1{margin:0;font-size:clamp(20px,4vw,28px);font-weight:700}
+header{position:relative;overflow:hidden;color:#fff;padding:34px 16px 62px;text-align:center;background:radial-gradient(circle at 10% 25%,rgba(255,255,255,.30) 0,transparent 34%),radial-gradient(circle at 90% 8%,rgba(255,255,255,.24) 0,transparent 30%),radial-gradient(circle at 70% 120%,rgba(255,255,255,.35) 0,transparent 40%),linear-gradient(135deg,#0a2f7a 0%,#0b5fff 55%,#59b0ff 100%)}
+header::before{content:"";position:absolute;width:220px;height:220px;border-radius:50%;border:2px solid rgba(255,255,255,.28);left:-60px;top:-90px}
+header::after{content:"";position:absolute;left:0;right:0;bottom:-1px;height:44px;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1440 80' preserveAspectRatio='none'%3E%3Cpath fill='%23f4f6fa' d='M0,44 C240,96 480,2 720,34 C960,66 1200,96 1440,32 L1440,80 L0,80Z'/%3E%3C/svg%3E") bottom/100% 100% no-repeat}
+header h1,header p{position:relative;z-index:1}
+header h1{margin:0;font-size:clamp(22px,4.6vw,32px);font-weight:700;letter-spacing:.4px;text-shadow:0 2px 12px rgba(5,25,70,.35)}
 main{max-width:760px;margin:0 auto;padding:20px 16px 60px}
 .card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:18px;margin-bottom:16px}
 h2{font-size:18px;margin:0 0 12px}
@@ -111,6 +114,8 @@ function memberView() {
       const avail = acts.filter(a => inWin(a) && !regs[a.id]);
       const mine = acts.filter(a => regs[a.id]).sort((a, b) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0));
       const base = location.href.split(/[?#]/)[0];
+      const PH = [["start", "đầu buổi", "checkinOpen"], ["end", "cuối buổi", "checkoutOpen"]];
+      const linkOf = (a, p) => `${base}?c=${a.id}&m=${encodeURIComponent(key)}&t=${regs[a.id].token}&p=${p}`;
 
       home.innerHTML = `
       <div class="card"><h2>Đăng kí tham gia hoạt động</h2>
@@ -121,27 +126,28 @@ function memberView() {
       </div>
       <div class="card"><h2>Hoạt động đã đăng kí</h2>
         ${mine.length ? mine.map(a => {
-          const link = `${base}?c=${a.id}&m=${encodeURIComponent(key)}&t=${regs[a.id].token}`;
-          const c = chk[a.id];
-          return `<div class="item"><div class="top"><b>${esc(a.title)}</b>
-            ${c ? `<span class="tag ok">Đã điểm danh</span>` : a.checkinOpen ? `<span class="tag ok">Đang mở điểm danh</span>` : `<span class="tag">Chờ điểm danh</span>`}</div>
-            ${c ? `<div class="muted">Điểm danh lúc ${fmt(c.createdAt)}</div>`
-            : a.checkinOpen ? `<div class="qr" id="qr_${esc(a.id)}"></div>
-              <div class="muted">Đưa mã QR này cho ban tổ chức quét, hoặc mở đường link điểm danh riêng của bạn:</div>
-              <input readonly value="${esc(link)}" onclick="this.select()" aria-label="Đường link điểm danh">
-              <div class="row" style="margin-top:6px"><a href="${esc(link)}">Mở link điểm danh</a></div>`
-            : `<div class="muted">Mã QR sẽ hiện khi quản trị viên mở điểm danh đầu buổi.</div>`}
-          </div>`;
+          const c = chk[a.id] || {};
+          return `<div class="item"><div class="top"><b>${esc(a.title)}</b></div>${PH.map(([p, lbl, fld]) => {
+            const link = linkOf(a, p), ck = c[p], open = a[fld] === true;
+            return `<div style="margin-top:10px;padding-top:8px;border-top:1px dashed var(--line)"><div class="top"><span>Điểm danh ${lbl}</span>
+              ${ck ? `<span class="tag ok">Đã điểm danh</span>` : open ? `<span class="tag ok">Đang mở điểm danh</span>` : `<span class="tag">Chờ điểm danh</span>`}</div>
+              ${ck ? `<div class="muted">Điểm danh lúc ${fmt(ck.createdAt)}</div>`
+              : open ? `<div class="qr" id="qr_${esc(a.id)}_${p}"></div>
+                <div class="muted">Đưa mã QR này cho ban tổ chức quét, hoặc mở đường link điểm danh ${lbl} riêng của bạn:</div>
+                <input readonly value="${esc(link)}" onclick="this.select()" aria-label="Đường link điểm danh ${lbl}">
+                <div class="row" style="margin-top:6px"><a href="${esc(link)}">Mở link điểm danh</a></div>`
+              : `<div class="muted">Mã QR sẽ hiện khi quản trị viên mở điểm danh ${lbl}.</div>`}</div>`;
+          }).join("")}</div>`;
         }).join("") : `<p class="muted">Bạn chưa đăng kí hoạt động nào.</p>`}
       </div>`;
 
-      mine.forEach(a => {
-        const el = $("#qr_" + a.id);
+      mine.forEach(a => PH.forEach(([p]) => {
+        const el = $("#qr_" + a.id + "_" + p);
         if (!el) return;
-        const link = `${base}?c=${a.id}&m=${encodeURIComponent(key)}&t=${regs[a.id].token}`;
+        const link = linkOf(a, p);
         if (window.QRCode) new QRCode(el, { text: link, width: 200, height: 200, correctLevel: QRCode.CorrectLevel.M });
         else el.textContent = "Không tải được thư viện QR, hãy dùng đường link bên dưới.";
-      });
+      }));
 
       home.querySelectorAll("[data-reg]").forEach(b => b.onclick = async () => {
         const a = acts.find(x => x.id === b.dataset.reg);
@@ -170,7 +176,7 @@ function memberView() {
       regs = {}; s.docs.forEach(d => { regs[d.data().activityId] = d.data(); }); render();
     }, onErr));
     subs.push(onSnapshot(query(collection(db, "checkins"), where("mssv", "==", me.mssv)), s => {
-      chk = {}; s.docs.forEach(d => { chk[d.data().activityId] = d.data(); }); render();
+      chk = {}; s.docs.forEach(d => { const x = d.data(); (chk[x.activityId] ||= {})[x.phase === "end" ? "end" : "start"] = x; }); render();
     }, onErr));
     const t = setInterval(render, 30000);
     subs.push(() => clearInterval(t));
@@ -189,25 +195,30 @@ function memberView() {
 /* ============ TRANG ĐIỂM DANH RIÊNG (từ link / mã QR) ============ */
 async function checkinView(p) {
   const actId = p.get("c"), m = p.get("m"), t = p.get("t");
-  app$.innerHTML = `<div class="card"><h2>Điểm danh</h2><div id="info" class="muted">Đang kiểm tra…</div><div id="box"></div><div id="out" role="status"></div></div>`;
+  const ph = p.get("p") === "end" ? "end" : "start", phLbl = ph === "end" ? "cuối buổi" : "đầu buổi";
+  app$.innerHTML = `<div class="card"><h2>Điểm danh ${phLbl}</h2><div id="info" class="muted">Đang kiểm tra…</div><div id="box"></div><div id="out" role="status"></div></div>`;
   const out = $("#out");
   let stream = null, photo = null;
+  // Đổi true/false nếu vẫn thấy ngược: PREVIEW_MIRROR = khung xem trước (như gương), PHOTO_MIRROR = ảnh lưu lại
+  const PREVIEW_MIRROR = true, PHOTO_MIRROR = false;
   const stopCam = () => { if (stream) { stream.getTracks().forEach(x => x.stop()); stream = null; } };
   try {
     const id = actId + "_" + cleanId(m);
+    const cid = ph === "end" ? id + "_end" : id;
     const [rs, as] = await Promise.all([getDoc(doc(db, "registrations", id)), getDoc(doc(db, "activities", actId))]);
     if (!rs.exists() || rs.data().token !== t) { $("#info").textContent = ""; return setMsg(out, "bad", "Liên kết điểm danh không hợp lệ."); }
     const r = rs.data();
     $("#info").innerHTML = `<b>${esc(r.name)}</b> – ${esc(r.mssv)} – ${esc(r.lop)}<br>Hoạt động: ${esc(r.activityTitle)}`;
-    const ex = await getDoc(doc(db, "checkins", id));
-    if (ex.exists()) return setMsg(out, "ok", `Đã điểm danh trước đó lúc ${fmt(ex.data().createdAt)}.`);
-    if (!as.exists() || !as.data().checkinOpen) return setMsg(out, "bad", "Điểm danh chưa mở hoặc đã đóng.");
+    const ex = await getDoc(doc(db, "checkins", cid));
+    if (ex.exists()) return setMsg(out, "ok", `Đã điểm danh ${phLbl} trước đó lúc ${fmt(ex.data().createdAt)}.`);
+    if (!as.exists() || !as.data()[ph === "end" ? "checkoutOpen" : "checkinOpen"]) return setMsg(out, "bad", `Điểm danh ${phLbl} chưa mở hoặc đã đóng.`);
 
     $("#box").innerHTML = `<label>Ảnh chụp khuôn mặt</label>
       <div class="cam"><video id="vid" autoplay playsinline muted></video><canvas id="cv" hidden></canvas></div>
       <div class="row" style="margin-top:10px"><button class="alt" id="snap" type="button">Chụp ảnh</button><button class="alt" id="retake" type="button" hidden>Chụp lại</button></div>
       <div class="row" style="margin-top:18px"><button id="send" type="button">Xác nhận điểm danh</button></div>`;
     const vid = $("#vid"), cv = $("#cv");
+    vid.style.transform = PREVIEW_MIRROR ? "scaleX(-1)" : "none";
     navigator.mediaDevices?.getUserMedia({ video: { facingMode: "user" }, audio: false })
       .then(s => { stream = s; vid.srcObject = s; })
       .catch(() => setMsg(out, "bad", "Không mở được camera. Hãy cấp quyền camera cho trình duyệt rồi tải lại trang."));
@@ -216,7 +227,10 @@ async function checkinView(p) {
       if (!stream) return setMsg(out, "bad", "Camera chưa sẵn sàng.");
       const w = 320, h = Math.round(w * vid.videoHeight / vid.videoWidth) || 240;
       cv.width = w; cv.height = h;
-      cv.getContext("2d").drawImage(vid, 0, 0, w, h);
+      const g = cv.getContext("2d");
+      g.setTransform(1, 0, 0, 1, 0, 0);
+      if (PHOTO_MIRROR) { g.translate(w, 0); g.scale(-1, 1); }
+      g.drawImage(vid, 0, 0, w, h);
       if ("FaceDetector" in window) {
         try {
           const faces = await new FaceDetector().detect(cv);
@@ -235,12 +249,13 @@ async function checkinView(p) {
       const btn = $("#send"); btn.disabled = true;
       setMsg(out, "info", "Đang gửi điểm danh…");
       try {
-        await setDoc(doc(db, "checkins", id), {
+        await setDoc(doc(db, "checkins", cid), {
+          phase: ph,
           name: r.name, mssv: r.mssv, lop: r.lop, khoa: r.khoa, photo,
           activityId: actId, activityTitle: r.activityTitle, token: t, createdAt: serverTimestamp()
         });
         stopCam(); $("#box").innerHTML = "";
-        setMsg(out, "ok", `Điểm danh thành công: ${r.name} – ${r.mssv} – ${r.lop}.`);
+        setMsg(out, "ok", `Điểm danh ${phLbl} thành công: ${r.name} – ${r.mssv} – ${r.lop}.`);
       } catch (e) {
         setMsg(out, "bad", "Chưa điểm danh được: " + e.message); btn.disabled = false;
       }
